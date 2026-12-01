@@ -63,6 +63,20 @@ impl ShardHolder {
         // shard files behind. Those shards are not loaded after restart, so replay may
         // skip their cleanup.
         if let Some(replica_set) = self.shards.get(&shard_id) {
+            Self::stop_and_remove_shard_files(shard_id, replica_set).await?;
+            self.shards.remove(&shard_id);
+        }
+        Ok(())
+    }
+
+    /// Stop a shard and delete its files, without touching the shard holder
+    ///
+    /// Lets callers detach shards under the write lock and do the slow cleanup after releasing it.
+    pub async fn stop_and_remove_shard_files(
+        shard_id: ShardId,
+        replica_set: &ShardReplicaSet,
+    ) -> CollectionResult<()> {
+        {
             let shard_path = replica_set.shard_path.clone();
             replica_set.stop_gracefully().await;
 
@@ -99,8 +113,6 @@ impl ShardHolder {
             remove_shard_initializing_flag(&shard_flag, None).await?;
 
             tokio_fs::remove_dir_all(shard_path).await?;
-
-            self.shards.remove(&shard_id);
         }
         Ok(())
     }
@@ -228,7 +240,16 @@ impl ShardHolder {
         Ok(())
     }
 
-    pub async fn remove_shard_key(&mut self, shard_key: &ShardKey) -> CollectionResult<()> {
+    /// Remove the key's mapping and detach its shards from the holder
+    ///
+    /// The returned shards must be cleaned up with [`Self::stop_and_remove_shard_files`].
+    /// The persisted mapping is updated first, so a crash before cleanup only leaves
+    /// unreferenced shard files behind, which are not loaded on restart.
+    #[must_use = "detached shards must be stopped and their files removed"]
+    pub fn detach_shard_key(
+        &mut self,
+        shard_key: &ShardKey,
+    ) -> CollectionResult<Vec<(ShardId, Arc<ShardReplicaSet>)>> {
         let remove_shard_ids = self
             .key_mapping
             .read()
@@ -238,11 +259,10 @@ impl ShardHolder {
 
         self.remove_shard_key_mapping(shard_key)?;
 
-        for shard_id in remove_shard_ids {
-            self.drop_and_remove_shard(shard_id).await?;
-        }
-
-        Ok(())
+        Ok(remove_shard_ids
+            .into_iter()
+            .filter_map(|shard_id| Some((shard_id, self.shards.remove(&shard_id)?)))
+            .collect())
     }
 
     fn rebuild_rings(&mut self) {
@@ -508,5 +528,25 @@ mod shard_key_mapping_tests {
             assert!(holder.get_shard_key_to_ids_mapping().is_empty());
             assert!(holder.rings.is_empty());
         }
+    }
+
+    #[test]
+    fn detach_shard_key_removes_mapping_and_skips_absent_shards() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut holder = ShardHolder::new(dir.path(), ShardingMethod::Custom).unwrap();
+        let key = ShardKey::from("tenant");
+        let mut mapping = ShardKeyMapping::default();
+        mapping.insert(key.clone(), HashSet::from([1, 2]));
+        holder.set_shard_key_mappings(mapping).unwrap();
+        holder
+            .rings
+            .insert(Some(key.clone()), HashRingRouter::single());
+
+        let detached = holder.detach_shard_key(&key).unwrap();
+
+        assert!(detached.is_empty());
+        assert!(holder.get_shard_key_to_ids_mapping().is_empty());
+        assert!(holder.get_shard_id_to_key_mapping().is_empty());
+        assert!(holder.rings.is_empty());
     }
 }

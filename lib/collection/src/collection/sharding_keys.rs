@@ -13,6 +13,7 @@ use crate::operations::{
 use crate::shards::replica_set::ShardReplicaSet;
 use crate::shards::replica_set::replica_set_state::ReplicaState;
 use crate::shards::shard::{PeerId, ShardId, ShardsPlacement};
+use crate::shards::shard_holder::ShardHolder;
 use crate::shards::shard_trait::WaitUntil;
 
 impl Collection {
@@ -286,12 +287,19 @@ impl Collection {
             }
         }
 
-        // Remove shard key
-        self.shards_holder
+        // Detach under the write lock, but stop and delete shards after releasing it,
+        // so reads are not blocked for the duration of the file removal
+        let detached_shards = self
+            .shards_holder
             .write()
             .await
-            .remove_shard_key(&shard_key)
-            .await
+            .detach_shard_key(&shard_key)?;
+
+        for (shard_id, replica_set) in detached_shards {
+            ShardHolder::stop_and_remove_shard_files(shard_id, &replica_set).await?;
+        }
+
+        Ok(())
     }
 
     pub async fn get_shard_ids(&self, shard_key: &ShardKey) -> CollectionResult<Vec<ShardId>> {
