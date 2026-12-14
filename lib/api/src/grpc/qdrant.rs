@@ -15940,7 +15940,11 @@ pub mod raft_server {
 #[derive(serde::Serialize)]
 #[derive(validator::Validate)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
-pub struct CreateFullSnapshotRequest {}
+pub struct CreateFullSnapshotRequest {
+    /// Wait until the operation is finished. If false, return as soon as the task is accepted. Default: true
+    #[prost(bool, optional, tag = "1")]
+    pub wait: ::core::option::Option<bool>,
+}
 #[allow(clippy::all)]
 #[derive(serde::Serialize)]
 #[derive(validator::Validate)]
@@ -15955,6 +15959,9 @@ pub struct DeleteFullSnapshotRequest {
     #[prost(string, tag = "1")]
     #[validate(length(min = 1))]
     pub snapshot_name: ::prost::alloc::string::String,
+    /// Wait until the operation is finished. If false, return as soon as the task is accepted. Default: true
+    #[prost(bool, optional, tag = "2")]
+    pub wait: ::core::option::Option<bool>,
 }
 #[allow(clippy::all)]
 #[derive(serde::Serialize)]
@@ -15968,6 +15975,9 @@ pub struct CreateSnapshotRequest {
         custom(function = "common::validation::validate_collection_name_legacy")
     )]
     pub collection_name: ::prost::alloc::string::String,
+    /// Wait until the operation is finished. If false, return as soon as the task is accepted. Default: true
+    #[prost(bool, optional, tag = "2")]
+    pub wait: ::core::option::Option<bool>,
 }
 #[allow(clippy::all)]
 #[derive(serde::Serialize)]
@@ -15998,6 +16008,9 @@ pub struct DeleteSnapshotRequest {
     #[prost(string, tag = "2")]
     #[validate(length(min = 1))]
     pub snapshot_name: ::prost::alloc::string::String,
+    /// Wait until the operation is finished. If false, return as soon as the task is accepted. Default: true
+    #[prost(bool, optional, tag = "3")]
+    pub wait: ::core::option::Option<bool>,
 }
 #[allow(clippy::all)]
 #[derive(serde::Serialize)]
@@ -16022,6 +16035,7 @@ pub struct SnapshotDescription {
 #[derive(serde::Serialize)]
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct CreateSnapshotResponse {
+    /// Unset if the request was sent with `wait=false`
     #[prost(message, optional, tag = "1")]
     pub snapshot_description: ::core::option::Option<SnapshotDescription>,
     /// Time spent to process
