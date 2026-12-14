@@ -2909,11 +2909,42 @@ impl Validate for PayloadSchemaParams {
     }
 }
 
-#[derive(Clone, Debug, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Eq, Serialize, JsonSchema)]
 #[serde(untagged, rename_all = "snake_case")]
 pub enum PayloadFieldSchema {
     FieldType(PayloadSchemaType),
     FieldParams(PayloadSchemaParams),
+}
+
+/// Accepts only a type name string or a params object. A derived untagged impl would also
+/// accept a sequence, deserializing it positionally into params no request ever described.
+impl<'de> Deserialize<'de> for PayloadFieldSchema {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::value::{MapAccessDeserializer, StrDeserializer};
+        use serde::de::{Error, MapAccess, Visitor};
+
+        struct PayloadFieldSchemaVisitor;
+
+        impl<'de> Visitor<'de> for PayloadFieldSchemaVisitor {
+            type Value = PayloadFieldSchema;
+
+            fn expecting(&self, f: &mut Formatter) -> fmt::Result {
+                f.write_str("a payload schema type name string or an object with index params")
+            }
+
+            fn visit_str<E: Error>(self, v: &str) -> Result<Self::Value, E> {
+                PayloadSchemaType::deserialize(StrDeserializer::new(v))
+                    .map(PayloadFieldSchema::FieldType)
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                PayloadSchemaParams::deserialize(MapAccessDeserializer::new(map))
+                    .map(PayloadFieldSchema::FieldParams)
+            }
+        }
+
+        deserializer.deserialize_any(PayloadFieldSchemaVisitor)
+    }
 }
 
 impl PartialEq for PayloadFieldSchema {
@@ -5087,6 +5118,27 @@ mod tests {
 
     use super::test_utils::build_polygon_with_interiors;
     use super::*;
+
+    #[test]
+    fn test_payload_field_schema_deserialize() {
+        let schema: PayloadFieldSchema = serde_json::from_str(r#""keyword""#).unwrap();
+        assert_eq!(schema, PayloadFieldSchema::FieldType(PayloadSchemaType::Keyword));
+
+        let schema: PayloadFieldSchema =
+            serde_json::from_str(r#"{"type": "integer", "range": false}"#).unwrap();
+        assert_matches!(
+            schema,
+            PayloadFieldSchema::FieldParams(PayloadSchemaParams::Integer(_))
+        );
+
+        for invalid in [r#"["keyword"]"#, r#"["integer", false]"#, "[]", "1", "null"] {
+            let err = serde_json::from_str::<PayloadFieldSchema>(invalid).unwrap_err();
+            assert!(err.to_string().contains("payload schema"), "{invalid}: {err}");
+        }
+
+        assert!(serde_json::from_str::<PayloadFieldSchema>(r#""unknown""#).is_err());
+        assert!(serde_json::from_str::<PayloadFieldSchema>(r#"{"type": "unknown"}"#).is_err());
+    }
 
     #[test]
     fn test_memory_legacy_mapping() {
