@@ -125,16 +125,21 @@ impl From<SnapshotDescription> for api::grpc::qdrant::SnapshotDescription {
 pub async fn get_snapshot_description(path: &Path) -> CollectionResult<SnapshotDescription> {
     let name = path.file_name().unwrap().to_str().unwrap();
     let file_meta = tokio_fs::metadata(&path).await?;
-    let creation_time = file_meta.created().ok().and_then(|created_time| {
-        created_time
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .ok()
-            .map(|duration| {
-                DateTime::from_timestamp(duration.as_secs() as i64, 0)
-                    .map(|dt| dt.naive_utc())
-                    .unwrap()
-            })
-    });
+    // Some filesystems (e.g. NFS) don't report a birth time; fall back to the modification time
+    let creation_time = file_meta
+        .created()
+        .or_else(|_| file_meta.modified())
+        .ok()
+        .and_then(|created_time| {
+            created_time
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .ok()
+                .map(|duration| {
+                    DateTime::from_timestamp(duration.as_secs() as i64, 0)
+                        .map(|dt| dt.naive_utc())
+                        .unwrap()
+                })
+        });
 
     let checksum = read_checksum_for_snapshot(path).await;
     let size = file_meta.len();
