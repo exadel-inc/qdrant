@@ -140,23 +140,43 @@ impl<Req, U> IoUringRuntime<Req, U> {
         })
     }
 
+    /// Interrupted operations (`-EINTR`) are re-enqueued instead of being yielded,
+    /// so they go down again with the next `submit_and_wait`.
     fn completions(&mut self) -> impl Iterator<Item = io::Result<(U, Req, u32)>> + '_ {
-        self.io_uring.completion().map(|entry| {
-            self.in_progress -= 1;
+        let (_, mut squeue, cqueue) = self.io_uring.split();
+        let state = &mut self.state;
+        let in_progress = &mut self.in_progress;
+
+        cqueue.filter_map(move |entry| {
+            *in_progress -= 1;
 
             let slot = entry.user_data() as usize;
             let result = entry.result();
 
-            let (user_data, request) = self.state.complete(slot)?;
+            if result < 0 {
+                let err = io::Error::from_raw_os_error(-result);
 
-            if result >= 0 {
-                Ok((user_data, request, result as _))
-            } else {
-                Err(io_error_context(
-                    io::Error::from_raw_os_error(-result),
-                    format!("io_uring operation in slot {slot} failed"),
-                ))
+                if err.kind() == io::ErrorKind::Interrupted
+                    && let Some(retry) = state.entry(slot)
+                {
+                    // The completed operation freed a slot, so the queue has room for it
+                    unsafe { squeue.push(&retry).expect("submission queue is not full") };
+                    return None;
+                }
+
+                return Some(state.complete(slot).and_then(|_| {
+                    Err(io_error_context(
+                        err,
+                        format!("io_uring operation in slot {slot} failed"),
+                    ))
+                }));
             }
+
+            Some(
+                state
+                    .complete(slot)
+                    .map(|(user_data, request)| (user_data, request, result as _)),
+            )
         })
     }
 }
@@ -187,6 +207,7 @@ pub struct IoUringState<Req, U> {
 struct Pending<Req, U> {
     request: Req,
     user_data: U,
+    entry: squeue::Entry,
 }
 
 impl<Req, U> IoUringState<Req, U> {
@@ -236,11 +257,11 @@ impl<U> IoUringState<Read, U> {
             expected_length: length,
         };
 
-        let (slot, read) = self.init(user_data, read);
-        opcode::Read::new(fd, read.buffer.as_mut_ptr(), kernel_length)
-            .offset(range.start)
-            .build()
-            .user_data(slot as u64)
+        self.init(user_data, read, |read| {
+            opcode::Read::new(fd, read.buffer.as_mut_ptr(), kernel_length)
+                .offset(range.start)
+                .build()
+        })
     }
 }
 
@@ -253,20 +274,35 @@ impl<'data, U> IoUringState<Write<'data>, U> {
         bytes: &'data [u8],
     ) -> squeue::Entry {
         let length = u32::try_from(bytes.len()).expect("write length fit within u32");
-        let (slot, _) = self.init(user_data, Write { bytes });
-        opcode::Write::new(fd, bytes.as_ptr(), length)
-            .offset(offset)
-            .build()
-            .user_data(slot as u64)
+        self.init(user_data, Write { bytes }, |_| {
+            opcode::Write::new(fd, bytes.as_ptr(), length)
+                .offset(offset)
+                .build()
+        })
     }
 }
 
 impl<Req, U> IoUringState<Req, U> {
-    fn init(&mut self, user_data: U, request: Req) -> (usize, &mut Req) {
-        let entry = self.requests.vacant_entry();
-        let slot = entry.key();
-        let pending = entry.insert(Pending { request, user_data });
-        (slot, &mut pending.request)
+    fn init(
+        &mut self,
+        user_data: U,
+        mut request: Req,
+        build: impl FnOnce(&mut Req) -> squeue::Entry,
+    ) -> squeue::Entry {
+        let slot = self.requests.vacant_key();
+        let entry = build(&mut request).user_data(slot as u64);
+
+        self.requests.insert(Pending {
+            request,
+            user_data,
+            entry: entry.clone(),
+        });
+
+        entry
+    }
+
+    fn entry(&self, slot: usize) -> Option<squeue::Entry> {
+        self.requests.get(slot).map(|pending| pending.entry.clone())
     }
 
     fn complete(&mut self, slot: usize) -> io::Result<(U, Req)> {
@@ -277,7 +313,9 @@ impl<Req, U> IoUringState<Req, U> {
             )
         })?;
 
-        let Pending { request, user_data } = pending;
+        let Pending {
+            request, user_data, ..
+        } = pending;
         Ok((user_data, request))
     }
 }

@@ -73,7 +73,7 @@ impl<'file, U: UserData> ReadPipeline<'file, U> for IoUringPipeline<'file, U> {
     }
 
     fn wait(&mut self) -> UioResult<Option<(U, ACow<'file>)>> {
-        let next = self.runtime.completed().next();
+        let mut next = self.runtime.completed().next();
 
         let enqueued = self.runtime.enqueued();
 
@@ -86,11 +86,15 @@ impl<'file, U: UserData> ReadPipeline<'file, U> for IoUringPipeline<'file, U> {
             if enqueued > 0 && self.runtime.outstanding() > 0 {
                 self.runtime.submit_and_wait(0)?;
             }
-        } else if enqueued + self.runtime.in_progress() > 0 {
-            self.runtime.submit_and_wait(1)?;
         }
 
-        let Some(result) = next.or_else(|| self.runtime.completed().next()) else {
+        // Loop, because a completion may be an interrupted operation that got re-enqueued
+        while next.is_none() && self.runtime.enqueued() + self.runtime.in_progress() > 0 {
+            self.runtime.submit_and_wait(1)?;
+            next = self.runtime.completed().next();
+        }
+
+        let Some(result) = next else {
             return Ok(None);
         };
 
