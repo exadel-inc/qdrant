@@ -683,6 +683,17 @@ mod test {
     }
 
     #[test]
+    fn test_query_limit_product_saturates() {
+        let request = api::rest::SearchMatrixRequestInternal {
+            filter: None,
+            sample: Some(4),
+            limit: Some(1 << 62),
+            using: None,
+        };
+        assert_eq!(request.query_limit(), Some(usize::MAX));
+    }
+
+    #[test]
     fn test_consumes_memory_flags() {
         use api::rest::{PointInsertOperations, PointsList};
 
