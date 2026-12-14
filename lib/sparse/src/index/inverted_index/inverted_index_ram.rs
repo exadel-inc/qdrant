@@ -361,6 +361,34 @@ mod tests {
     }
 
     #[test]
+    fn upsert_with_old_vector_removes_dropped_dimensions() {
+        let old_vector: RemappedSparseVector = [(1, 10.0), (2, 10.0), (3, 10.0)].into();
+        let mut builder = InvertedIndexBuilder::new();
+        builder.add(1, old_vector.clone());
+        builder.add(2, [(1, 20.0), (2, 20.0), (3, 20.0)].into());
+        let mut inverted_index_ram = builder.build();
+
+        inverted_index_ram.upsert(1, [(2, 40.0), (4, 40.0)].into(), Some(old_vector));
+
+        assert_eq!(inverted_index_ram.vector_count, 2);
+        for dim_id in [1, 3] {
+            let posting_list = inverted_index_ram.get(dim_id).unwrap();
+            assert!(!posting_list.contains(1));
+            assert!(posting_list.contains(2));
+        }
+        for dim_id in [2, 4] {
+            let posting_list = inverted_index_ram.get(dim_id).unwrap();
+            let elements: Vec<_> = posting_list
+                .elements
+                .iter()
+                .filter(|element| element.record_id == 1)
+                .collect();
+            assert_eq!(elements.len(), 1);
+            assert_eq!(elements[0].weight, 40.0);
+        }
+    }
+
+    #[test]
     fn test_upsert_insert_equivalence() {
         let first_vec: RemappedSparseVector = [(1, 10.0), (2, 10.0), (3, 10.0)].into();
         let second_vec: RemappedSparseVector = [(1, 20.0), (2, 20.0), (3, 20.0)].into();
