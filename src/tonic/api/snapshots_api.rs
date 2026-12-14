@@ -50,22 +50,24 @@ impl Snapshots for SnapshotsService {
     ) -> Result<Response<CreateSnapshotResponse>, Status> {
         validate(request.get_ref())?;
         let auth = extract_auth(&mut request);
-        let collection_name = request.into_inner().collection_name;
+        let CreateSnapshotRequest {
+            collection_name,
+            wait,
+        } = request.into_inner();
         let timing = Instant::now();
-        let dispatcher = self.dispatcher.clone();
 
         // Nothing to verify here.
         let pass = new_unchecked_verification_pass();
+        let toc = Arc::clone(self.dispatcher.toc(&auth, &pass));
 
-        let response = do_create_snapshot(
-            Arc::clone(dispatcher.toc(&auth, &pass)),
-            &auth,
-            &collection_name,
+        let response = run_or_accept(
+            async move { do_create_snapshot(toc, &auth, &collection_name).await },
+            wait,
         )
         .await?;
 
         Ok(Response::new(CreateSnapshotResponse {
-            snapshot_description: Some(response.into()),
+            snapshot_description: response.map(api::grpc::qdrant::SnapshotDescription::from),
             time: timing.elapsed().as_secs_f64(),
         }))
     }
@@ -106,11 +108,18 @@ impl Snapshots for SnapshotsService {
         let DeleteSnapshotRequest {
             collection_name,
             snapshot_name,
+            wait,
         } = request.into_inner();
+        let dispatcher = Arc::clone(&self.dispatcher);
 
-        let _response =
-            do_delete_collection_snapshot(&self.dispatcher, auth, &collection_name, &snapshot_name)
-                .await?;
+        run_or_accept(
+            async move {
+                do_delete_collection_snapshot(&dispatcher, auth, &collection_name, &snapshot_name)
+                    .await
+            },
+            wait,
+        )
+        .await?;
 
         Ok(Response::new(DeleteSnapshotResponse {
             time: timing.elapsed().as_secs_f64(),
@@ -125,11 +134,17 @@ impl Snapshots for SnapshotsService {
 
         let timing = Instant::now();
         let auth = extract_auth(&mut request);
+        let CreateFullSnapshotRequest { wait } = request.into_inner();
+        let dispatcher = Arc::clone(&self.dispatcher);
 
-        let response = do_create_full_snapshot(&self.dispatcher, auth.clone()).await?;
+        let response = run_or_accept(
+            async move { do_create_full_snapshot(&dispatcher, auth).await },
+            wait,
+        )
+        .await?;
 
         Ok(Response::new(CreateSnapshotResponse {
-            snapshot_description: Some(response.into()),
+            snapshot_description: response.map(api::grpc::qdrant::SnapshotDescription::from),
             time: timing.elapsed().as_secs_f64(),
         }))
     }
@@ -163,13 +178,47 @@ impl Snapshots for SnapshotsService {
 
         let timing = Instant::now();
         let auth = extract_auth(&mut request);
-        let snapshot_name = request.into_inner().snapshot_name;
+        let DeleteFullSnapshotRequest {
+            snapshot_name,
+            wait,
+        } = request.into_inner();
+        let dispatcher = Arc::clone(&self.dispatcher);
 
-        let _response = do_delete_full_snapshot(&self.dispatcher, auth, &snapshot_name).await?;
+        run_or_accept(
+            async move { do_delete_full_snapshot(&dispatcher, auth, &snapshot_name).await },
+            wait,
+        )
+        .await?;
 
         Ok(Response::new(DeleteSnapshotResponse {
             time: timing.elapsed().as_secs_f64(),
         }))
+    }
+}
+
+/// Run `future` in a background task. Like REST's `time_or_accept`: with `wait` (default `true`)
+/// return its result, otherwise return `None` as soon as the task is spawned.
+async fn run_or_accept<T, Fut>(future: Fut, wait: Option<bool>) -> Result<Option<T>, StorageError>
+where
+    Fut: Future<Output = Result<T, StorageError>> + Send + 'static,
+    T: Send + 'static,
+{
+    let wait = wait.unwrap_or(true);
+    let handle = tokio::spawn(
+        async move {
+            let result = future.await;
+            if !wait && let Err(err) = &result {
+                log::error!("Error processing snapshot request in background: {err}");
+            }
+            result
+        }
+        .unmeasured(reason("Snapshot operations aren't measured")),
+    );
+
+    if wait {
+        handle.await?.map(Some)
+    } else {
+        Ok(None)
     }
 }
 
