@@ -287,7 +287,7 @@ impl UniversalWrite for IoUringFile {
         let mut rt = IoUringWriteRuntime::new()?;
         let mut items = items.into_iter().peekable();
 
-        while items.peek().is_some() || rt.in_progress() > 0 {
+        while items.peek().is_some() || rt.enqueued() + rt.in_progress() > 0 {
             rt.enqueue_while(|state| {
                 let Some((byte_offset, items)) = items.next() else {
                     return Ok(None);
@@ -322,7 +322,7 @@ impl UniversalWrite for IoUringFile {
         let mut rt = IoUringWriteRuntime::new()?;
         let mut writes = writes.into_iter().peekable();
 
-        while writes.peek().is_some() || rt.in_progress() > 0 {
+        while writes.peek().is_some() || rt.enqueued() + rt.in_progress() > 0 {
             rt.enqueue_while(|state| {
                 let Some((file_index, byte_offset, items)) = writes.next() else {
                     return Ok(None);
