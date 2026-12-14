@@ -15,7 +15,6 @@ use crate::index::field_index::{
     CardinalityEstimation, PayloadBlockCondition, PayloadFieldIndex, PayloadFieldIndexRead,
     PrimaryCondition,
 };
-use crate::index::query_estimator::combine_should_estimations;
 use crate::index::query_optimization::point_sink::{PointSink, push_filtered};
 use crate::types::{
     AnyVariants, FieldCondition, IntPayloadType, Match, MatchAny, MatchExcept, MatchValue,
@@ -191,15 +190,7 @@ fn estimate_cardinality_impl<'a, T: MapIndexRead<'a, IntPayloadType>>(
                 }
             }
             AnyVariants::Integers(integers) => {
-                let estimations = integers
-                    .iter()
-                    .map(|integer| index.match_cardinality(integer))
-                    .collect::<Vec<_>>();
-                let estimation = if estimations.is_empty() {
-                    CardinalityEstimation::exact(0)
-                } else {
-                    combine_should_estimations(&estimations, index.get_indexed_points())
-                };
+                let estimation = index.match_any_cardinality(integers.iter());
                 Some(
                     estimation.with_primary_clause(PrimaryCondition::Condition(Box::new(
                         condition.clone(),

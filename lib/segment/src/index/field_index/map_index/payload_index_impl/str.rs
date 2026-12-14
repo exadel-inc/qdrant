@@ -21,7 +21,6 @@ use crate::index::field_index::{
     CardinalityEstimation, PayloadBlockCondition, PayloadFieldIndex, PayloadFieldIndexRead,
     PrimaryCondition,
 };
-use crate::index::query_estimator::combine_should_estimations;
 use crate::index::query_optimization::point_sink::{PointSink, push_filtered};
 use crate::types::{
     AnyVariants, FieldCondition, Match, MatchAny, MatchExcept, MatchPrefix, MatchSubstring,
@@ -233,15 +232,7 @@ fn estimate_cardinality_impl<'a, T: MapIndexRead<'a, str> + StrMapIndexPrefixRea
         },
         Some(Match::Any(MatchAny { any: any_variant })) => match any_variant {
             AnyVariants::Strings(keywords) => {
-                let estimations = keywords
-                    .iter()
-                    .map(|keyword| index.match_cardinality(keyword.as_str()))
-                    .collect::<Vec<_>>();
-                let estimation = if estimations.is_empty() {
-                    CardinalityEstimation::exact(0)
-                } else {
-                    combine_should_estimations(&estimations, index.get_indexed_points())
-                };
+                let estimation = index.match_any_cardinality(keywords.iter().map(String::as_str));
                 Some(
                     estimation.with_primary_clause(PrimaryCondition::Condition(Box::new(
                         condition.clone(),
