@@ -137,6 +137,34 @@ pub trait MapIndexRead<'a, N: MapIndexKey + ?Sized + 'a>: Sized {
         CardinalityEstimation::exact(values_count)
     }
 
+    /// Estimates cardinality for `match any` over distinct `values`.
+    ///
+    /// The per-value counts are not independent events: a point is counted
+    /// once per matching value it holds, so the sum of counts overshoots the
+    /// union only by values held beyond the first one per point. That surplus
+    /// is bounded by `values_count - indexed_points`, which makes the sum exact
+    /// for single-valued fields, where values are mutually exclusive.
+    fn match_any_cardinality<V: Borrow<N>>(
+        &self,
+        values: impl Iterator<Item = V>,
+    ) -> CardinalityEstimation {
+        let indexed_points = self.get_indexed_points();
+        let (sum, largest) = values.fold((0, 0), |(sum, largest), value| {
+            let count = self.get_count_for_value(value.borrow()).unwrap_or(0);
+            (sum + count, largest.max(count))
+        });
+        let max = sum.min(indexed_points);
+        let surplus = self.get_values_count().saturating_sub(indexed_points);
+        let min = sum.saturating_sub(surplus).max(largest).min(max);
+        let exp = number_of_selected_points(indexed_points, sum).clamp(min, max);
+        CardinalityEstimation {
+            primary_clauses: vec![],
+            min,
+            exp,
+            max,
+        }
+    }
+
     /// Estimates cardinality for `except` clause
     ///
     /// # Arguments

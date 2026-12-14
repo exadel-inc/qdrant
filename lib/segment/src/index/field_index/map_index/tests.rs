@@ -1059,3 +1059,32 @@ fn test_except_cardinality_with_absent_and_deleted_values(#[case] index_type: In
     assert_eq!(est_multi.exp, 1);
     assert_eq!(est_multi.max, 1);
 }
+
+#[rstest]
+#[case(IndexType::MutableGridstore)]
+#[case(IndexType::Mmap)]
+#[case(IndexType::RamMmap)]
+fn test_match_any_cardinality(#[case] index_type: IndexType) {
+    let _scope = ambient::test_guard();
+    // Single-valued field: values are mutually exclusive, so the union is the sum.
+    let data: Vec<Vec<IntPayloadType>> = (0..500).map(|i| vec![i % 5]).collect();
+    let temp_dir = Builder::new().prefix("match_any_dir").tempdir().unwrap();
+    save_map_index::<IntPayloadType>(&data, temp_dir.path(), index_type, |v| (*v).into());
+    let index = load_map_index::<IntPayloadType>(&data, temp_dir.path(), index_type);
+
+    for n in 0..=5 {
+        let values: Vec<IntPayloadType> = (0..n).collect();
+        let est = index.match_any_cardinality(values.iter());
+        let expected = CardinalityEstimation::exact(100 * n as usize);
+        assert!(est.equals_min_exp_max(&expected), "n={n}: {est:?}");
+    }
+
+    // Multi-valued points may overlap: bounds must still contain the true union.
+    let multi_data = vec![vec![1i64, 2], vec![1], vec![2], vec![3]];
+    let multi_dir = Builder::new().prefix("match_any_multi").tempdir().unwrap();
+    save_map_index::<IntPayloadType>(&multi_data, multi_dir.path(), index_type, |v| (*v).into());
+    let multi_index = load_map_index::<IntPayloadType>(&multi_data, multi_dir.path(), index_type);
+    let est = multi_index.match_any_cardinality([1i64, 2].iter());
+    assert!(est.min <= 3 && 3 <= est.max, "{est:?}");
+    assert!(est.min <= est.exp && est.exp <= est.max);
+}
