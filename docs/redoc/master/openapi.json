@@ -7421,6 +7421,7 @@
             "description": "Target amount of segments optimizer will try to keep. Real amount of segments may vary depending on multiple parameters: - Amount of stored points - Current write RPS\n\nIt is recommended to select default number of segments as a factor of the number of search threads, so that each segment would be handled evenly by one of the threads. If `default_segment_number = 0`, will be automatically selected by the number of available CPUs.",
             "type": "integer",
             "format": "uint",
+            "maximum": 1024,
             "minimum": 0
           },
           "max_segment_size": {
@@ -9959,6 +9960,7 @@
             "description": "Target amount of segments optimizer will try to keep. Real amount of segments may vary depending on multiple parameters: - Amount of stored points - Current write RPS\n\nIt is recommended to select default number of segments as a factor of the number of search threads, so that each segment would be handled evenly by one of the threads If `default_segment_number = 0`, will be automatically selected by the number of available CPUs",
             "type": "integer",
             "format": "uint",
+            "maximum": 1024,
             "minimum": 0,
             "nullable": true
           },

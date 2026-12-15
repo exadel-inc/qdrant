@@ -171,6 +171,7 @@ fn configure_validation(builder: Builder) -> Builder {
             ("WalConfigDiff.wal_retain_closed", "range(min = 1)"),
             ("OptimizersConfigDiff.deleted_threshold", "range(min = 0.0, max = 1.0)"),
             ("OptimizersConfigDiff.vacuum_min_vector_number", "range(min = 100)"),
+            ("OptimizersConfigDiff.default_segment_number", "range(max = 1024)"),
             ("OptimizersConfigDiff.max_segment_size", "range(min = 1)"),
             ("VectorsConfig.config", ""),
             ("VectorsConfigDiff.config", ""),
