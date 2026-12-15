@@ -874,6 +874,7 @@ pub struct OptimizersConfigDiff {
     /// It is recommended to select the default number of segments as a factor of the number of search threads,
     /// so that each segment would be handled evenly by one of the threads.
     #[prost(uint64, optional, tag = "3")]
+    #[validate(range(max = 1024))]
     pub default_segment_number: ::core::option::Option<u64>,
     /// Deprecated:
     ///

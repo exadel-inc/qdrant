@@ -142,6 +142,7 @@ pub struct OptimizersConfigDiff {
     /// It is recommended to select default number of segments as a factor of the number of search threads,
     /// so that each segment would be handled evenly by one of the threads
     /// If `default_segment_number = 0`, will be automatically selected by the number of available CPUs
+    #[validate(range(max = 1024))]
     pub default_segment_number: Option<usize>,
     /// Do not create segments larger than this size (in kilobytes).
     /// Large segments might require disproportionately long indexation times,
@@ -681,6 +682,16 @@ mod tests {
         let new_config = base_config.update(&update);
 
         assert_eq!(new_config.max_optimization_threads, expected);
+    }
+
+    #[test]
+    fn test_default_segment_number_validation() {
+        let ok: OptimizersConfigDiff =
+            serde_json::from_str(r#"{ "default_segment_number": 1024 }"#).unwrap();
+        assert!(ok.validate().is_ok());
+        let too_large: OptimizersConfigDiff =
+            serde_json::from_str(r#"{ "default_segment_number": 16384 }"#).unwrap();
+        assert!(too_large.validate().is_err());
     }
 
     #[test]
