@@ -41,7 +41,7 @@ pub(crate) fn validate_non_empty_dense(vector: &[f32]) -> Result<(), ValidationE
 /// Vector Data
 /// Vectors can be described directly with values
 /// Or specified with source "objects" for inference
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged, rename_all = "snake_case")]
 pub enum Vector {
     Dense(DenseVector),
@@ -96,7 +96,7 @@ fn named_vector_example() -> HashMap<VectorNameBuf, Vector> {
 }
 
 /// Full vector data per point separator with single and multiple vector modes
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 #[serde(untagged, rename_all = "snake_case")]
 pub enum VectorStruct {
     #[schemars(example = "vector_example")]
@@ -108,6 +108,97 @@ pub enum VectorStruct {
     Document(Document),
     Image(Image),
     Object(InferenceObject),
+}
+
+/// Returns the deserialized value of the first variant that matches, like `#[serde(untagged)]`,
+/// otherwise evaluates to that variant's error.
+macro_rules! try_variant {
+    ($value:expr, $ty:ty, $variant:expr) => {
+        match <$ty>::deserialize($value) {
+            Ok(v) => return Ok($variant(v)),
+            Err(err) => err.to_string(),
+        }
+    };
+}
+
+/// `#[serde(untagged)]` replaces every per-variant error with "data did not match any variant",
+/// which names neither the field nor the problem. Pick the error of the variant the input most
+/// likely intended instead: arrays of arrays are multi-dense, `model` marks inference objects.
+fn closest_variant_error(
+    value: &JsonValue,
+    dense: String,
+    multi_dense: String,
+    object: String,
+    inference: [String; 3],
+) -> String {
+    let [document, image, inference_object] = inference;
+    match value {
+        JsonValue::Array(items) if items.first().is_some_and(JsonValue::is_array) => multi_dense,
+        JsonValue::Array(_) => dense,
+        JsonValue::Object(map) if map.contains_key("model") && map.contains_key("text") => document,
+        JsonValue::Object(map) if map.contains_key("model") && map.contains_key("image") => image,
+        JsonValue::Object(map) if map.contains_key("model") && map.contains_key("object") => {
+            inference_object
+        }
+        JsonValue::Object(_) => object,
+        JsonValue::Null | JsonValue::Bool(_) | JsonValue::Number(_) | JsonValue::String(_) => {
+            format!("expected a vector (array, object or inference input), got {value}")
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Vector {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = JsonValue::deserialize(deserializer)?;
+        let dense = try_variant!(&value, DenseVector, Vector::Dense);
+        let sparse = try_variant!(&value, SparseVector, Vector::Sparse);
+        let multi_dense = try_variant!(&value, MultiDenseVector, Vector::MultiDense);
+        let document = try_variant!(&value, Document, Vector::Document);
+        let image = try_variant!(&value, Image, Vector::Image);
+        let object = try_variant!(&value, InferenceObject, Vector::Object);
+        Err(serde::de::Error::custom(closest_variant_error(
+            &value,
+            dense,
+            multi_dense,
+            format!("invalid sparse vector: {sparse}"),
+            [document, image, object],
+        )))
+    }
+}
+
+impl<'de> Deserialize<'de> for VectorStruct {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = JsonValue::deserialize(deserializer)?;
+        let single = try_variant!(&value, DenseVector, VectorStruct::Single);
+        let multi_dense = try_variant!(&value, MultiDenseVector, VectorStruct::MultiDense);
+        let named = match value.as_object() {
+            Some(map) => {
+                let named = map
+                    .iter()
+                    .map(|(name, vector)| {
+                        Vector::deserialize(vector)
+                            .map(|vector| (VectorNameBuf::from(name.as_str()), vector))
+                            .map_err(|err| format!("vector `{name}`: {err}"))
+                    })
+                    .collect::<Result<HashMap<_, _>, _>>();
+                match named {
+                    Ok(named) => return Ok(VectorStruct::Named(named)),
+                    Err(err) => err,
+                }
+            }
+            None => String::new(),
+        };
+        let document = try_variant!(&value, Document, VectorStruct::Document);
+        let image = try_variant!(&value, Image, VectorStruct::Image);
+        let object = try_variant!(&value, InferenceObject, VectorStruct::Object);
+        Err(serde::de::Error::custom(closest_variant_error(
+            &value,
+            single,
+            multi_dense,
+            named,
+            [document, image, object],
+        )))
+    }
 }
 
 /// Vector data stored in Point
@@ -309,6 +400,63 @@ mod tests {
         let options: DocumentOptions = serde_json::from_str(&valid_bm25_config).unwrap();
         // Bm25 option is used only for schema, actual deserialization will happen in specialized code
         assert_matches!(options, DocumentOptions::Common(_));
+    }
+
+    #[test]
+    fn test_malformed_sparse_vector_error_names_field() {
+        let cases = [
+            (r#"{"sparse":{"indices":[1,2]}}"#, "missing field `values`"),
+            (r#"{"sparse":{"values":[0.5]}}"#, "missing field `indices`"),
+            (
+                r#"{"sparse":{"indices":[-1],"values":[0.5]}}"#,
+                "integer `-1`",
+            ),
+            (
+                r#"{"sparse":{"indices":[1.5],"values":[0.5]}}"#,
+                "floating point `1.5`",
+            ),
+        ];
+        for (json, expected) in cases {
+            let err = serde_json::from_str::<VectorStruct>(json)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("vector `sparse`"), "{err}");
+            assert!(err.contains(expected), "{err}");
+        }
+
+        let body = r#"{"points":[{"id":1,"vector":{"sparse":{"indices":[1,2]}}}]}"#;
+        let err = serde_json::from_str::<PointInsertOperations>(body)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("vector `sparse`: invalid sparse vector: missing field `values`"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn test_vector_struct_variants_still_deserialize() {
+        let parse = |json| serde_json::from_str::<VectorStruct>(json).unwrap();
+        assert_matches!(parse("[1.0, 2.0]"), VectorStruct::Single(_));
+        assert_matches!(parse("[]"), VectorStruct::Single(_));
+        assert_matches!(parse("[[1.0], [2.0]]"), VectorStruct::MultiDense(_));
+        assert_matches!(
+            parse(r#"{"a": [1.0], "b": {"indices": [1], "values": [0.5]}, "c": [[1.0]]}"#),
+            VectorStruct::Named(_)
+        );
+        assert_matches!(parse(r#"{"text": [1.0]}"#), VectorStruct::Named(_));
+        assert_matches!(
+            parse(r#"{"text": "hi", "model": "m"}"#),
+            VectorStruct::Document(_)
+        );
+        assert_matches!(
+            parse(r#"{"image": "x", "model": "m"}"#),
+            VectorStruct::Image(_)
+        );
+        assert_matches!(
+            parse(r#"{"object": {}, "model": "m"}"#),
+            VectorStruct::Object(_)
+        );
     }
 }
 
