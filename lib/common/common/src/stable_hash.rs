@@ -24,21 +24,21 @@ pub trait StableHash {
 
 impl StableHash for i32 {
     fn stable_hash<W: FnMut(&[u8])>(&self, write: &mut W) {
-        // WARN: endianess-dependent; keep for backward compatibility
+        // WARN: endianness-dependent; keep for backward compatibility
         write(&self.to_ne_bytes());
     }
 }
 
 impl StableHash for u32 {
     fn stable_hash<W: FnMut(&[u8])>(&self, write: &mut W) {
-        // WARN: endianess-dependent; keep for backward compatibility
+        // WARN: endianness-dependent; keep for backward compatibility
         write(&self.to_ne_bytes());
     }
 }
 
 impl StableHash for u64 {
     fn stable_hash<W: FnMut(&[u8])>(&self, write: &mut W) {
-        // WARN: endianess-dependent; keep for backward compatibility
+        // WARN: endianness-dependent; keep for backward compatibility
         write(&self.to_ne_bytes());
     }
 }

@@ -5,7 +5,7 @@ use common::types::PointOffsetType;
 use uuid::Uuid;
 
 use crate::common::operation_error::OperationResult;
-use crate::id_tracker::point_mappings::FileEndianess;
+use crate::id_tracker::point_mappings::FileEndianness;
 use crate::types::{PointIdType, SeqNumberType};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -108,8 +108,8 @@ pub(super) fn read_entry<R: Read>(reader: &mut R) -> io::Result<(MappingChange, 
 
     match change_type {
         MappingChangeType::InsertNum => {
-            let external_id = PointIdType::NumId(reader.read_u64::<FileEndianess>()?);
-            let internal_id = reader.read_u32::<FileEndianess>()? as PointOffsetType;
+            let external_id = PointIdType::NumId(reader.read_u64::<FileEndianness>()?);
+            let internal_id = reader.read_u32::<FileEndianness>()? as PointOffsetType;
             Ok((
                 MappingChange::Insert(external_id, internal_id),
                 operation_size,
@@ -117,25 +117,25 @@ pub(super) fn read_entry<R: Read>(reader: &mut R) -> io::Result<(MappingChange, 
         }
         MappingChangeType::InsertUuid => {
             let external_id =
-                PointIdType::Uuid(Uuid::from_u128_le(reader.read_u128::<FileEndianess>()?));
-            let internal_id = reader.read_u32::<FileEndianess>()? as PointOffsetType;
+                PointIdType::Uuid(Uuid::from_u128_le(reader.read_u128::<FileEndianness>()?));
+            let internal_id = reader.read_u32::<FileEndianness>()? as PointOffsetType;
             Ok((
                 MappingChange::Insert(external_id, internal_id),
                 operation_size,
             ))
         }
         MappingChangeType::DeleteNum => {
-            let external_id = PointIdType::NumId(reader.read_u64::<FileEndianess>()?);
+            let external_id = PointIdType::NumId(reader.read_u64::<FileEndianness>()?);
             Ok((MappingChange::Delete(external_id), operation_size))
         }
         MappingChangeType::DeleteUuid => {
             let external_id =
-                PointIdType::Uuid(Uuid::from_u128_le(reader.read_u128::<FileEndianess>()?));
+                PointIdType::Uuid(Uuid::from_u128_le(reader.read_u128::<FileEndianness>()?));
             Ok((MappingChange::Delete(external_id), operation_size))
         }
         MappingChangeType::DeleteNumVersioned => {
-            let external_id = PointIdType::NumId(reader.read_u64::<FileEndianess>()?);
-            let version = reader.read_u64::<FileEndianess>()?;
+            let external_id = PointIdType::NumId(reader.read_u64::<FileEndianness>()?);
+            let version = reader.read_u64::<FileEndianness>()?;
             Ok((
                 MappingChange::DeleteVersioned(external_id, version),
                 operation_size,
@@ -143,8 +143,8 @@ pub(super) fn read_entry<R: Read>(reader: &mut R) -> io::Result<(MappingChange, 
         }
         MappingChangeType::DeleteUuidVersioned => {
             let external_id =
-                PointIdType::Uuid(Uuid::from_u128_le(reader.read_u128::<FileEndianess>()?));
-            let version = reader.read_u64::<FileEndianess>()?;
+                PointIdType::Uuid(Uuid::from_u128_le(reader.read_u128::<FileEndianness>()?));
+            let version = reader.read_u64::<FileEndianness>()?;
             Ok((
                 MappingChange::DeleteVersioned(external_id, version),
                 operation_size,
@@ -184,26 +184,26 @@ pub(super) fn write_entry<W: Write>(mut writer: W, change: MappingChange) -> Ope
     // Serialize mapping change
     match change {
         MappingChange::Insert(PointIdType::NumId(external_id), internal_id) => {
-            writer.write_u64::<FileEndianess>(external_id)?;
-            writer.write_u32::<FileEndianess>(internal_id)?;
+            writer.write_u64::<FileEndianness>(external_id)?;
+            writer.write_u32::<FileEndianness>(internal_id)?;
         }
         MappingChange::Insert(PointIdType::Uuid(external_id), internal_id) => {
-            writer.write_u128::<FileEndianess>(external_id.to_u128_le())?;
-            writer.write_u32::<FileEndianess>(internal_id)?;
+            writer.write_u128::<FileEndianness>(external_id.to_u128_le())?;
+            writer.write_u32::<FileEndianness>(internal_id)?;
         }
         MappingChange::Delete(PointIdType::NumId(external_id)) => {
-            writer.write_u64::<FileEndianess>(external_id)?;
+            writer.write_u64::<FileEndianness>(external_id)?;
         }
         MappingChange::Delete(PointIdType::Uuid(external_id)) => {
-            writer.write_u128::<FileEndianess>(external_id.to_u128_le())?;
+            writer.write_u128::<FileEndianness>(external_id.to_u128_le())?;
         }
         MappingChange::DeleteVersioned(PointIdType::NumId(external_id), version) => {
-            writer.write_u64::<FileEndianess>(external_id)?;
-            writer.write_u64::<FileEndianess>(version)?;
+            writer.write_u64::<FileEndianness>(external_id)?;
+            writer.write_u64::<FileEndianness>(version)?;
         }
         MappingChange::DeleteVersioned(PointIdType::Uuid(external_id), version) => {
-            writer.write_u128::<FileEndianess>(external_id.to_u128_le())?;
-            writer.write_u64::<FileEndianess>(version)?;
+            writer.write_u128::<FileEndianness>(external_id.to_u128_le())?;
+            writer.write_u64::<FileEndianness>(version)?;
         }
     }
 

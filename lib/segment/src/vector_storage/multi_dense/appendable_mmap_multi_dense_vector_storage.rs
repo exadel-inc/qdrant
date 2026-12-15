@@ -659,13 +659,13 @@ mod tests {
         const POINT_COUNT: PointOffsetType = 1000;
         const DIM: usize = 128;
 
-        let mutli_vector_config = MultiVectorConfig::default();
+        let multi_vector_config = MultiVectorConfig::default();
         let dir = Builder::new().prefix("storage_dir").tempdir().unwrap();
         let mut storage = open_appendable_memmap_multi_vector_storage_full(
             dir.path(),
             DIM,
             Distance::Dot,
-            mutli_vector_config,
+            multi_vector_config,
             AdviceSetting::Global,
             false,
         )

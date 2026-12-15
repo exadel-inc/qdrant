@@ -30,6 +30,6 @@ pub trait TransformInto<Output, T = DenseVector, U = DenseVector> {
 
 pub trait Query<T> {
     /// Compares the vectors of the query against a single vector via a similarity function,
-    /// then folds the similarites into a single score.
+    /// then folds the similarities into a single score.
     fn score_by(&self, similarity: impl Fn(&T) -> ScoreType) -> ScoreType;
 }

@@ -496,7 +496,7 @@ mod tests {
 
             let query_idx = candidate_indices.pop().unwrap();
             let score = |a: u32, b: u32| scorer.score_internal(a, b);
-            let scored_offfset = |idx: u32| ScoredPointOffset {
+            let scored_offset = |idx: u32| ScoredPointOffset {
                 idx,
                 score: score(query_idx, idx),
             };
@@ -506,7 +506,7 @@ mod tests {
                 candidate_indices
                     .iter()
                     .copied()
-                    .map(scored_offfset)
+                    .map(scored_offset)
                     .take(5)
                     .sorted_by(|a, b| b.score.total_cmp(&a.score)),
                 M,
@@ -518,7 +518,7 @@ mod tests {
                 candidate_indices
                     .iter()
                     .copied()
-                    .map(scored_offfset)
+                    .map(scored_offset)
                     .take(5)
                     .sorted_by(|a, b| b.score.total_cmp(&a.score)),
                 M,

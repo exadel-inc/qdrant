@@ -21,7 +21,7 @@ use fs_err::File;
 use parking_lot::Mutex;
 
 use crate::common::operation_error::{OperationError, OperationResult};
-use crate::id_tracker::point_mappings::FileEndianess;
+use crate::id_tracker::point_mappings::FileEndianness;
 use crate::types::SeqNumberType;
 
 const FILE_VERSIONS: &str = "mutable_id_tracker.versions";
@@ -37,7 +37,7 @@ pub(super) fn versions_path(segment_path: &Path) -> PathBuf {
 
 /// Write one version entry at the writer's current position.
 pub(super) fn write_version<W: Write>(mut writer: W, version: SeqNumberType) -> io::Result<()> {
-    writer.write_u64::<FileEndianess>(version)
+    writer.write_u64::<FileEndianness>(version)
 }
 
 /// Cut a partial trailing entry off a versions file of `file_len` bytes, leaving it ending on an
@@ -81,7 +81,7 @@ pub(super) fn load_versions(versions_path: &Path) -> OperationResult<Vec<SeqNumb
     let mut reader = BufReader::new(file);
 
     Ok((0..file_len / VERSION_ELEMENT_SIZE)
-        .map(|_| reader.read_u64::<FileEndianess>())
+        .map(|_| reader.read_u64::<FileEndianness>())
         .collect::<Result<_, _>>()?)
 }
 

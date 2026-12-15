@@ -112,7 +112,7 @@ unsafe extern "system" fn vulkan_debug_callback_panic(
     panic!(
         "Vulkan panic ({message_type} {severity}) \n\
          With message: {message}, \n\
-         Backrace: {backtrace}",
+         Backtrace: {backtrace}",
     )
 }
 

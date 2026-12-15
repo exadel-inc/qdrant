@@ -10,7 +10,7 @@ use crate::common::operation_error::{OperationError, OperationResult};
 use crate::id_tracker::compressed::compressed_point_mappings::CompressedPointMappings;
 use crate::id_tracker::compressed::external_to_internal::CompressedExternalToInternal;
 use crate::id_tracker::compressed::internal_to_external::CompressedInternalToExternal;
-use crate::id_tracker::point_mappings::FileEndianess;
+use crate::id_tracker::point_mappings::FileEndianness;
 use crate::types::{ExtendedPointId, PointIdType};
 
 pub const MAPPINGS_FILE_NAME: &str = "id_tracker.mappings";
@@ -50,7 +50,7 @@ pub(super) fn load_mapping<R: BufRead>(
     deleted: Option<BitVec>,
 ) -> OperationResult<CompressedPointMappings> {
     // Deserialize the header
-    let len = reader.read_u64::<FileEndianess>()? as usize;
+    let len = reader.read_u64::<FileEndianness>()? as usize;
 
     let mut deleted = deleted.unwrap_or_else(|| BitVec::repeat(false, len));
 
@@ -128,7 +128,7 @@ pub(super) fn read_entry<R: Read>(
             ));
         }
         Some(ExternalIdType::Number) => {
-            let num = reader.read_u64::<FileEndianess>().map_err(|err| {
+            let num = reader.read_u64::<FileEndianness>().map_err(|err| {
                 OperationError::inconsistent_storage(format!(
                     "failed to read numeric point ID from file: {err}"
                 ))
@@ -136,7 +136,7 @@ pub(super) fn read_entry<R: Read>(
             PointIdType::NumId(num)
         }
         Some(ExternalIdType::Uuid) => {
-            let uuid_u128 = reader.read_u128::<FileEndianess>().map_err(|err| {
+            let uuid_u128 = reader.read_u128::<FileEndianness>().map_err(|err| {
                 OperationError::inconsistent_storage(format!(
                     "failed to read UUID point ID from file: {err}"
                 ))
@@ -145,7 +145,7 @@ pub(super) fn read_entry<R: Read>(
         }
     };
 
-    let internal_id = reader.read_u32::<FileEndianess>().map_err(|err| {
+    let internal_id = reader.read_u32::<FileEndianness>().map_err(|err| {
         OperationError::inconsistent_storage(format!(
             "failed to read internal point ID from file: {err}"
         ))
@@ -174,7 +174,7 @@ pub(super) fn store_mapping<W: Write>(
     let number_of_entries = mappings.total_point_count();
 
     // Serialize the header (=length).
-    writer.write_u64::<FileEndianess>(number_of_entries as u64)?;
+    writer.write_u64::<FileEndianness>(number_of_entries as u64)?;
 
     // Serialize all entries
     for (internal_id, external_id) in mappings.iter_internal_raw() {
@@ -196,16 +196,16 @@ pub(super) fn write_entry<W: Write>(
     match external_id {
         PointIdType::NumId(num) => {
             // The PointID's number
-            writer.write_u64::<FileEndianess>(num)?;
+            writer.write_u64::<FileEndianness>(num)?;
         }
         PointIdType::Uuid(uuid) => {
             // The PointID's UUID
-            writer.write_u128::<FileEndianess>(uuid.to_u128_le())?;
+            writer.write_u128::<FileEndianness>(uuid.to_u128_le())?;
         }
     }
 
     // Serializing Internal ID
-    writer.write_u32::<FileEndianess>(internal_id)?;
+    writer.write_u32::<FileEndianness>(internal_id)?;
 
     Ok(())
 }

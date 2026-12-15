@@ -14,7 +14,7 @@ pub const START_QUANTIZATION_BINDING: usize = STORAGES_COUNT;
 pub const MAX_QUANTIZATION_BINDINGS: usize = 2;
 
 /// Additional data for quantization in GPU.
-/// Add quantized vectors are stored as reqular vectors with for instance `u8` type.
+/// Add quantized vectors are stored as regular vectors with for instance `u8` type.
 /// But quantization requires additional data for decoding.
 /// For instance, centroids for product quantization.
 /// This structures provides all additional data for quantization.

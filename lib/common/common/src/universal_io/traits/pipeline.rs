@@ -218,7 +218,7 @@ where
     ///
     /// # Safety:
     ///
-    /// Must only be called once. `self` is uninitilized after `destructure` call,
+    /// Must only be called once. `self` is uninitialized after `destructure` call,
     /// so caller must prevent `Drop` from running and ensure `self` is not accessed
     /// after the call.
     unsafe fn destructure(&mut self) -> R {

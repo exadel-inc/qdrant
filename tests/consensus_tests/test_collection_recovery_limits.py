@@ -157,7 +157,7 @@ def test_collection_recovery_user_requests_above_limit(tmp_path: pathlib.Path):
             })
         assert_http_ok(r)
 
-    # Restart the peer, wait unil it is up
+    # Restart the peer, wait until it is up
     peer_url = start_peer(killed_peer_dir, "peer_0_restarted.log", bootstrap_url, port=restart_port)
     # Use a longer timeout: with 3 concurrent user-requested snapshot transfers running, the
     # leader can fall behind on heartbeats and trigger raft elections. The recovery transfer's
