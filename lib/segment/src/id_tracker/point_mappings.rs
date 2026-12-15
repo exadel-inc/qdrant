@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::types::PointIdType;
 
 /// Used endianness for storing PointMapping-files.
-pub type FileEndianess = LittleEndian;
+pub type FileEndianness = LittleEndian;
 
 #[derive(Clone, PartialEq, Default, Debug)]
 pub struct PointMappings {

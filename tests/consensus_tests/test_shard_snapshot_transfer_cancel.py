@@ -116,7 +116,7 @@ def test_shard_snapshot_transfer_cancel(tmp_path: pathlib.Path):
 #
 # A fast stream of updates is sent to the cluster, the queue proxy will not be
 # able to keep up with it transferring all updates to the receiving node. If we
-# cancel ater 5 seconds during this process, cancellation should still happen
+# cancel after 5 seconds during this process, cancellation should still happen
 # normally within 3 seconds.
 #
 # Test that data on the both sides is consistent

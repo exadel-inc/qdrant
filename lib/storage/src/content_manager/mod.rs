@@ -255,17 +255,17 @@ mod test {
     // These tests check that `serde_json::Value` can be serialized to (and deserialized from) CBOR.
 
     #[test]
-    fn serde_json_null_combatible_with_cbor() {
+    fn serde_json_null_compatible_with_cbor() {
         serde_json_value_compatible_with_cbor(json!(null));
     }
 
     #[test]
-    fn serde_json_integer_combatible_with_cbor() {
+    fn serde_json_integer_compatible_with_cbor() {
         serde_json_value_compatible_with_cbor(json!(1337));
     }
 
     #[test]
-    fn serde_json_float_combatible_with_cbor() {
+    fn serde_json_float_compatible_with_cbor() {
         serde_json_value_compatible_with_cbor(json!(42.69));
     }
 

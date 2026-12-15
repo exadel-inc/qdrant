@@ -26,7 +26,7 @@ use crate::id_tracker::point_mappings::PointMappings;
 use crate::types::PointIdType;
 
 /// Used endianness for storing PointMapping-files.
-pub type FileEndianess = LittleEndian;
+pub type FileEndianness = LittleEndian;
 
 #[derive(Clone, PartialEq, Default, Debug)]
 pub struct CompressedPointMappings {

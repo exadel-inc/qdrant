@@ -128,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn test_binary_dot_asymetric() {
+    fn test_binary_dot_asymmetric() {
         test_binary_dot_asymentric_impl::<u128>(0, Encoding::OneBit, false);
         test_binary_dot_asymentric_impl::<u8>(0, Encoding::OneBit, false);
         test_binary_dot_asymentric_impl::<u128>(1024, Encoding::OneBit, false);
@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn test_binary_dot_inverted_asymetric() {
+    fn test_binary_dot_inverted_asymmetric() {
         test_binary_dot_asymentric_impl::<u128>(0, Encoding::OneBit, true);
         test_binary_dot_asymentric_impl::<u8>(0, Encoding::OneBit, true);
         test_binary_dot_asymentric_impl::<u128>(1024, Encoding::OneBit, true);

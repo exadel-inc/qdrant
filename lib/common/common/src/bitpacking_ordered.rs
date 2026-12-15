@@ -11,7 +11,7 @@
 //!
 //! # Format
 //!
-//! The compressed data consists of small, uniformely-sized chunks.
+//! The compressed data consists of small, uniformly-sized chunks.
 //! The size of each chunk is determined by compression parameters.
 //! The compression parameters are determined automatically during compression.
 //!

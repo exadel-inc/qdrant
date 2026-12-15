@@ -30,9 +30,9 @@ impl<T: PrimitiveVectorElement, S: UniversalRead> DenseVectorStorageRead<T>
         keys: impl IntoIterator<Item = (U, PointOffsetType)>,
         mut callback: impl FnMut(U, PointOffsetType, Vec<u8>),
     ) -> crate::common::operation_error::OperationResult<()> {
-        let (user_datas, keys): (Vec<_>, Vec<_>) = keys.into_iter().unzip();
+        let (user_data_list, keys): (Vec<_>, Vec<_>) = keys.into_iter().unzip();
         self.vectors.for_each_in_batch(&keys, |idx, dense| {
-            let user_data = user_datas[idx];
+            let user_data = user_data_list[idx];
             let key = keys[idx];
             callback(user_data, key, bytemuck::cast_slice(dense).to_vec());
         })

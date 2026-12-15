@@ -70,8 +70,8 @@ mod tests {
         let _scope = ambient::test_guard();
         for (index, vector) in vector_data.iter().enumerate() {
             let score = encoded.score_point(&query_encoded, index as u32);
-            let orginal_score = dot_similarity(&query, vector);
-            assert!((score - orginal_score).abs() <= error);
+            let original_score = dot_similarity(&query, vector);
+            assert!((score - original_score).abs() <= error);
         }
     }
 
@@ -173,8 +173,8 @@ mod tests {
         let _scope = ambient::test_guard();
         for i in 1..vectors_count {
             let score = encoded.score_internal(0, i as u32);
-            let orginal_score = dot_similarity(&vector_data[0], &vector_data[i]);
-            assert!((score - orginal_score).abs() <= error);
+            let original_score = dot_similarity(&vector_data[0], &vector_data[i]);
+            assert!((score - original_score).abs() <= error);
         }
     }
 
@@ -223,8 +223,8 @@ mod tests {
         let _scope = ambient::test_guard();
         for i in 1..vectors_count {
             let score = encoded.score_internal(0, i as u32);
-            let orginal_score = -dot_similarity(&vector_data[0], &vector_data[i]);
-            assert!((score - orginal_score).abs() <= error);
+            let original_score = -dot_similarity(&vector_data[0], &vector_data[i]);
+            assert!((score - original_score).abs() <= error);
         }
     }
 

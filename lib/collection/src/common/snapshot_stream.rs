@@ -14,14 +14,14 @@ pub struct SnapShotStreamLocalFS {
 
 type ByteStream = Pin<Box<dyn Stream<Item = Result<Bytes, Box<dyn Error>>>>>;
 
-pub struct SnapShotStreamCloudStrage {
+pub struct SnapShotStreamCloudStorage {
     stream: ByteStream,
     filename: Option<String>,
 }
 
 pub enum SnapshotStream {
     LocalFS(SnapShotStreamLocalFS),
-    ByteStream(SnapShotStreamCloudStrage),
+    ByteStream(SnapShotStreamCloudStorage),
 }
 
 impl SnapshotStream {
@@ -35,7 +35,7 @@ impl SnapshotStream {
         S: Stream<Item = Result<Bytes, E>> + 'static,
         E: Into<Box<dyn Error>>,
     {
-        SnapshotStream::ByteStream(SnapShotStreamCloudStrage {
+        SnapshotStream::ByteStream(SnapShotStreamCloudStorage {
             stream: Box::pin(stream.map_err(|e| e.into())),
             filename,
         })
@@ -59,7 +59,7 @@ impl Responder for SnapshotStream {
                 },
             },
 
-            SnapshotStream::ByteStream(SnapShotStreamCloudStrage { stream, filename }) => {
+            SnapshotStream::ByteStream(SnapShotStreamCloudStorage { stream, filename }) => {
                 let mut response = HttpResponse::Ok();
                 response.content_type("application/octet-stream");
                 if let Some(filename) = filename {
