@@ -683,6 +683,39 @@ mod test {
     }
 
     #[test]
+    fn test_group_query_limit_saturates() {
+        use segment::json_path::JsonPath;
+        use segment::types::{WithPayloadInterface, WithVector};
+
+        use crate::operations::universal_query::collection_query::CollectionQueryGroupsRequest;
+
+        let request = CollectionQueryGroupsRequest {
+            prefetch: vec![],
+            query: None,
+            using: Default::default(),
+            filter: None,
+            params: None,
+            score_threshold: None,
+            with_vector: WithVector::Bool(false),
+            with_payload: WithPayloadInterface::Bool(false),
+            lookup_from: None,
+            group_by: JsonPath::new("color"),
+            group_size: 4,
+            limit: 1 << 62,
+            with_lookup: None,
+        };
+        assert_eq!(request.query_limit(), Some(usize::MAX));
+
+        let matrix = api::rest::SearchMatrixRequestInternal {
+            filter: None,
+            sample: Some(usize::MAX),
+            limit: Some(2),
+            using: None,
+        };
+        assert_eq!(matrix.query_limit(), Some(usize::MAX));
+    }
+
+    #[test]
     fn test_consumes_memory_flags() {
         use api::rest::{PointInsertOperations, PointsList};
 
