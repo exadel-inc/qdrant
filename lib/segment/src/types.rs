@@ -2909,11 +2909,38 @@ impl Validate for PayloadSchemaParams {
     }
 }
 
-#[derive(Clone, Debug, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Eq, Serialize, JsonSchema)]
 #[serde(untagged, rename_all = "snake_case")]
 pub enum PayloadFieldSchema {
     FieldType(PayloadSchemaType),
     FieldParams(PayloadSchemaParams),
+}
+
+impl<'de> Deserialize<'de> for PayloadFieldSchema {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Derived struct deserializers also accept sequences positionally, so an array
+        // like `["keyword"]` would otherwise silently match `FieldParams`.
+        #[derive(Deserialize)]
+        #[serde(
+            untagged,
+            expecting = "data did not match any variant of untagged enum PayloadFieldSchema"
+        )]
+        enum Repr {
+            Sequence(
+                #[expect(dead_code, reason = "only the shape matters")] Vec<serde::de::IgnoredAny>,
+            ),
+            FieldType(PayloadSchemaType),
+            FieldParams(PayloadSchemaParams),
+        }
+
+        match Repr::deserialize(deserializer)? {
+            Repr::Sequence(_) => Err(serde::de::Error::custom(
+                "field schema must be a payload type name (e.g. \"keyword\") or an object with index parameters, not an array",
+            )),
+            Repr::FieldType(field_type) => Ok(Self::FieldType(field_type)),
+            Repr::FieldParams(params) => Ok(Self::FieldParams(params)),
+        }
+    }
 }
 
 impl PartialEq for PayloadFieldSchema {
@@ -5260,6 +5287,27 @@ mod tests {
             JsonPath::new(key),
             value.to_string().into(),
         ))
+    }
+
+    #[test]
+    fn test_payload_field_schema_rejects_sequence() {
+        for input in [r#"["keyword"]"#, r#"["integer", true, false]"#, "[]"] {
+            let err = serde_json::from_str::<PayloadFieldSchema>(input).unwrap_err();
+            assert!(err.to_string().contains("not an array"), "{input}: {err}");
+        }
+
+        let schema: PayloadFieldSchema = serde_json::from_str(r#""keyword""#).unwrap();
+        assert_eq!(
+            schema,
+            PayloadFieldSchema::FieldType(PayloadSchemaType::Keyword)
+        );
+        let schema: PayloadFieldSchema =
+            serde_json::from_str(r#"{"type": "keyword", "is_tenant": true}"#).unwrap();
+        assert!(matches!(
+            schema,
+            PayloadFieldSchema::FieldParams(PayloadSchemaParams::Keyword(_))
+        ));
+        assert!(serde_json::from_str::<PayloadFieldSchema>(r#""nope""#).is_err());
     }
 
     #[test]
