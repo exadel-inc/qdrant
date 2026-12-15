@@ -63,45 +63,55 @@ impl ShardHolder {
         // shard files behind. Those shards are not loaded after restart, so replay may
         // skip their cleanup.
         if let Some(replica_set) = self.shards.get(&shard_id) {
-            let shard_path = replica_set.shard_path.clone();
-            replica_set.stop_gracefully().await;
-
-            // Explicitly drop shard config file first
-            // If removing all shard files at once, it may be possible for the shard configuration
-            // file to be left behind if the process is killed in the middle. We must avoid this so
-            // we don't attempt to load this shard anymore on restart.
-            let shard_config_path = ShardConfig::get_config_path(&shard_path);
-            if let Err(err) = tokio_fs::remove_file(&shard_config_path).await {
-                log::error!(
-                    "Failed to remove shard config file before removing the rest of the files: {err}",
-                );
-            }
-            sync_parent_dir_async(&shard_config_path).await?;
-
-            let Some(collection_path) = shard_path.parent() else {
-                return Err(CollectionError::service_error(format!(
-                    "Failed to get collection path of shard {shard_id} at {shard_path:?}",
-                )));
-            };
-
-            let shard_flag = shard_initializing_flag_path(collection_path, shard_id);
-
-            // Remove the shard initializing flag, so if a new shard with the same ID is created
-            // later, it's not loaded as a dummy on restart.
-            //
-            // Remove the flag after the shard config, but before the rest of the shard files:
-            // - if the flag is removed before the shard config, but the process is killed before
-            //   the shard config is removed, the shard may be loaded on restart without the flag
-            // - if the flag is removed after the shard files, but the process is killed while
-            //   the shard files are removed, the flag is left behind
-            //
-            // Shard is being removed, so there is no shard data to sync.
-            remove_shard_initializing_flag(&shard_flag, None).await?;
-
-            tokio_fs::remove_dir_all(shard_path).await?;
-
+            Self::stop_and_remove_shard_files(replica_set).await?;
             self.shards.remove(&shard_id);
         }
+        Ok(())
+    }
+
+    /// Stop the replica set and delete its files from disk.
+    ///
+    /// Does not touch shard holder state, so it can run without holding the shard holder lock.
+    pub async fn stop_and_remove_shard_files(
+        replica_set: &ShardReplicaSet,
+    ) -> CollectionResult<()> {
+        let shard_path = replica_set.shard_path.clone();
+        let shard_id = replica_set.shard_id;
+        replica_set.stop_gracefully().await;
+
+        // Explicitly drop shard config file first
+        // If removing all shard files at once, it may be possible for the shard configuration
+        // file to be left behind if the process is killed in the middle. We must avoid this so
+        // we don't attempt to load this shard anymore on restart.
+        let shard_config_path = ShardConfig::get_config_path(&shard_path);
+        if let Err(err) = tokio_fs::remove_file(&shard_config_path).await {
+            log::error!(
+                "Failed to remove shard config file before removing the rest of the files: {err}",
+            );
+        }
+        sync_parent_dir_async(&shard_config_path).await?;
+
+        let Some(collection_path) = shard_path.parent() else {
+            return Err(CollectionError::service_error(format!(
+                "Failed to get collection path of shard {shard_id} at {shard_path:?}",
+            )));
+        };
+
+        let shard_flag = shard_initializing_flag_path(collection_path, shard_id);
+
+        // Remove the shard initializing flag, so if a new shard with the same ID is created
+        // later, it's not loaded as a dummy on restart.
+        //
+        // Remove the flag after the shard config, but before the rest of the shard files:
+        // - if the flag is removed before the shard config, but the process is killed before
+        //   the shard config is removed, the shard may be loaded on restart without the flag
+        // - if the flag is removed after the shard files, but the process is killed while
+        //   the shard files are removed, the flag is left behind
+        //
+        // Shard is being removed, so there is no shard data to sync.
+        remove_shard_initializing_flag(&shard_flag, None).await?;
+
+        tokio_fs::remove_dir_all(shard_path).await?;
         Ok(())
     }
 
@@ -228,7 +238,13 @@ impl ShardHolder {
         Ok(())
     }
 
-    pub async fn remove_shard_key(&mut self, shard_key: &ShardKey) -> CollectionResult<()> {
+    /// Remove the key's mapping, routing and shards from the holder, without stopping or deleting
+    /// the shards. The returned replica sets must be cleaned up with
+    /// [`Self::stop_and_remove_shard_files`], which can be done after releasing the holder lock.
+    pub fn detach_shard_key(
+        &mut self,
+        shard_key: &ShardKey,
+    ) -> CollectionResult<Vec<Arc<ShardReplicaSet>>> {
         let remove_shard_ids = self
             .key_mapping
             .read()
@@ -238,11 +254,10 @@ impl ShardHolder {
 
         self.remove_shard_key_mapping(shard_key)?;
 
-        for shard_id in remove_shard_ids {
-            self.drop_and_remove_shard(shard_id).await?;
-        }
-
-        Ok(())
+        Ok(remove_shard_ids
+            .into_iter()
+            .filter_map(|shard_id| self.shards.remove(&shard_id))
+            .collect())
     }
 
     fn rebuild_rings(&mut self) {
